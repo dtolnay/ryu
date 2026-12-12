@@ -26,7 +26,6 @@ use crate::d2s_intrinsics::{
 };
 #[cfg(feature = "small")]
 pub use crate::d2s_small_table::{compute_inv_pow5, compute_pow5};
-use core::mem::MaybeUninit;
 
 pub const DOUBLE_MANTISSA_BITS: u32 = 52;
 pub const DOUBLE_EXPONENT_BITS: u32 = 11;
@@ -116,8 +115,6 @@ pub fn d2d(ieee_mantissa: u64, ieee_exponent: u32) -> FloatingDecimal64 {
     let mut vr: u64;
     let mut vp: u64;
     let mut vm: u64;
-    let mut vp_uninit: MaybeUninit<u64> = MaybeUninit::uninit();
-    let mut vm_uninit: MaybeUninit<u64> = MaybeUninit::uninit();
     let e10: i32;
     let mut vm_is_trailing_zeros = false;
     let mut vr_is_trailing_zeros = false;
@@ -128,24 +125,14 @@ pub fn d2d(ieee_mantissa: u64, ieee_exponent: u32) -> FloatingDecimal64 {
         e10 = q as i32;
         let k = DOUBLE_POW5_INV_BITCOUNT + pow5bits(q as i32) - 1;
         let i = -e2 + q as i32 + k;
-        vr = unsafe {
-            mul_shift_all_64(
-                m2,
-                #[cfg(feature = "small")]
-                &compute_inv_pow5(q),
-                #[cfg(not(feature = "small"))]
-                {
-                    debug_assert!(q < DOUBLE_POW5_INV_SPLIT.len() as u32);
-                    DOUBLE_POW5_INV_SPLIT.get_unchecked(q as usize)
-                },
-                i as u32,
-                vp_uninit.as_mut_ptr(),
-                vm_uninit.as_mut_ptr(),
-                mm_shift,
-            )
+        #[cfg(feature = "small")]
+        let mul = &unsafe { compute_inv_pow5(q) };
+        #[cfg(not(feature = "small"))]
+        let mul = {
+            debug_assert!(q < DOUBLE_POW5_INV_SPLIT.len() as u32);
+            unsafe { DOUBLE_POW5_INV_SPLIT.get_unchecked(q as usize) }
         };
-        vp = unsafe { vp_uninit.assume_init() };
-        vm = unsafe { vm_uninit.assume_init() };
+        (vr, vp, vm) = mul_shift_all_64(m2, mul, i as u32, mm_shift);
         if q <= 21 {
             // This should use q <= 22, but I think 21 is also safe. Smaller values
             // may still be safe, but it's more difficult to reason about them.
@@ -170,24 +157,14 @@ pub fn d2d(ieee_mantissa: u64, ieee_exponent: u32) -> FloatingDecimal64 {
         let i = -e2 - q as i32;
         let k = pow5bits(i) - DOUBLE_POW5_BITCOUNT;
         let j = q as i32 - k;
-        vr = unsafe {
-            mul_shift_all_64(
-                m2,
-                #[cfg(feature = "small")]
-                &compute_pow5(i as u32),
-                #[cfg(not(feature = "small"))]
-                {
-                    debug_assert!(i < DOUBLE_POW5_SPLIT.len() as i32);
-                    DOUBLE_POW5_SPLIT.get_unchecked(i as usize)
-                },
-                j as u32,
-                vp_uninit.as_mut_ptr(),
-                vm_uninit.as_mut_ptr(),
-                mm_shift,
-            )
+        #[cfg(feature = "small")]
+        let mul = &unsafe { compute_pow5(i as u32) };
+        #[cfg(not(feature = "small"))]
+        let mul = {
+            debug_assert!(i < DOUBLE_POW5_SPLIT.len() as i32);
+            unsafe { DOUBLE_POW5_SPLIT.get_unchecked(i as usize) }
         };
-        vp = unsafe { vp_uninit.assume_init() };
-        vm = unsafe { vm_uninit.assume_init() };
+        (vr, vp, vm) = mul_shift_all_64(m2, mul, j as u32, mm_shift);
         if q <= 1 {
             // {vr,vp,vm} is trailing zeros if {mv,mp,mm} has at least q trailing 0 bits.
             // mv = 4 * m2, so it always has at least two trailing 0 bits.

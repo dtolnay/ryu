@@ -55,6 +55,25 @@ fn test_ryu() {
 }
 
 #[test]
+fn test_power_of_two_boundaries() {
+    // At 2^54 the exponent used by d2d changes sign. Check the exact
+    // spelling on both sides, where the spacing changes from 2 to 4.
+    check!(1.8014398509481982e16);
+    check!(1.8014398509481984e16);
+    check!(1.8014398509481988e16);
+
+    let mut buffer = ryu::Buffer::new();
+    let step = if cfg!(miri) { 128 } else { 1 };
+    for exponent in (1..2047).step_by(step) {
+        let power = ieee_parts_to_double(false, exponent, 0).to_bits();
+        for bits in [power - 1, power, power + 1] {
+            let text = buffer.format_finite(f64::from_bits(bits));
+            assert_eq!(text.parse::<f64>().unwrap().to_bits(), bits, "{text}");
+        }
+    }
+}
+
+#[test]
 fn test_random() {
     let n = if cfg!(miri) { 100 } else { 1000000 };
     let mut buffer = ryu::Buffer::new();
