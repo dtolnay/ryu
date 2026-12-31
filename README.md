@@ -67,7 +67,10 @@ $ cargo run --example upstream_benchmark --release
 
 These benchmarks measure the average time to print a 32-bit float and average
 time to print a 64-bit float, where the inputs are distributed as uniform random
-bit patterns 32 and 64 bits wide.
+bit patterns 32 and 64 bits wide. Both benchmarks time one pass over all samples
+per iteration by default. To repeat each sample before moving to the next,
+append `-- -classic` to the command. The standard deviation is across passes in
+the default mode and across samples in classic mode.
 
 The upstream C code, the unsafe direct Rust port, and the safe pretty Rust API
 all perform the same, taking around 21 nanoseconds to format a 32-bit float and
